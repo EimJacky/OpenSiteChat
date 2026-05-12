@@ -1,0 +1,11 @@
+{
+  "name": "@opensitechat/db",
+  "version": "0.1.0",
+  "type": "module",
+  "main": "./src/index.js",
+  "dependencies": {
+    "@opensitechat/shared": "0.1.0",
+    "pg": "^8.13.1"
+  }
+}
+

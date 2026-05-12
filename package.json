@@ -1,0 +1,21 @@
+{
+  "name": "opensitechat",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@9.12.3",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "node ./scripts/dev-web.mjs",
+    "db:migrate": "node ./scripts/db-migrate.mjs",
+    "db:reset": "node ./scripts/db-reset.mjs",
+    "ingest:file": "node ./scripts/ingest-file.mjs",
+    "ingest:url": "node ./scripts/ingest-url.mjs"
+  },
+  "dependencies": {
+    "dotenv": "^16.4.7"
+  }
+}

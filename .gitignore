@@ -1,0 +1,14 @@
+node_modules
+.next
+.next-web
+.env
+.env copy
+dist
+coverage
+npm-debug.log*
+pnpm-debug.log*
+*.log
+*.err.log
+*.out.log
+*.zip
+fork-child.cjs

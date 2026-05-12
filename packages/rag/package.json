@@ -1,0 +1,12 @@
+{
+  "name": "@opensitechat/rag",
+  "version": "0.1.0",
+  "type": "module",
+  "main": "./src/index.js",
+  "dependencies": {
+    "@opensitechat/db": "0.1.0",
+    "@opensitechat/shared": "0.1.0",
+    "openai": "^4.73.1"
+  }
+}
+
