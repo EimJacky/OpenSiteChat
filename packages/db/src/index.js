@@ -4,6 +4,7 @@ import { getDatabaseConfig } from "@opensitechat/shared";
 const { Pool } = pg;
 
 let pool;
+const tableColumnsCache = new Map();
 
 export function getPool() {
   if (!pool) {
@@ -141,7 +142,14 @@ export async function upsertDocumentWithChunks({ sourceType, sourcePathOrUrl, ti
 }
 
 export async function createConversation() {
-  const result = await getPool().query("INSERT INTO conversations DEFAULT VALUES RETURNING id");
+  const columns = await getTableColumns("conversations");
+  if (!columns.has("site_id")) {
+    const result = await getPool().query("INSERT INTO conversations DEFAULT VALUES RETURNING id");
+    return result.rows[0].id;
+  }
+
+  const siteId = await resolveDefaultSiteId();
+  const result = await getPool().query("INSERT INTO conversations (site_id) VALUES ($1) RETURNING id", [siteId]);
   return result.rows[0].id;
 }
 
@@ -231,13 +239,22 @@ export async function insertMessage({ conversationId, role, content, sources = [
 }
 
 export async function insertRetrievalLog({ conversationId, userMessageId, query, matchedChunks, latencyMs }) {
+  const columns = await getTableColumns("retrieval_logs");
+  const hasSiteId = columns.has("site_id");
+  const siteId = hasSiteId ? await resolveDefaultSiteId() : null;
   const result = await getPool().query(
-    `
-      INSERT INTO retrieval_logs (conversation_id, user_message_id, query, matched_chunks_json, latency_ms)
-      VALUES ($1, $2, $3, $4::jsonb, $5)
-      RETURNING id
-    `,
-    [conversationId, userMessageId, query, JSON.stringify(matchedChunks), latencyMs]
+    hasSiteId
+      ? `
+          INSERT INTO retrieval_logs (conversation_id, user_message_id, query, matched_chunks_json, latency_ms, site_id)
+          VALUES ($1, $2, $3, $4::jsonb, $5, $6)
+          RETURNING id
+        `
+      : `
+          INSERT INTO retrieval_logs (conversation_id, user_message_id, query, matched_chunks_json, latency_ms)
+          VALUES ($1, $2, $3, $4::jsonb, $5)
+          RETURNING id
+        `,
+    hasSiteId ? [conversationId, userMessageId, query, JSON.stringify(matchedChunks), latencyMs, siteId] : [conversationId, userMessageId, query, JSON.stringify(matchedChunks), latencyMs]
   );
 
   return result.rows[0].id;
@@ -283,4 +300,41 @@ export async function retrieveChunks({ embedding, topK, minScore }) {
 
 function toVectorLiteral(values) {
   return `[${values.join(",")}]`;
+}
+
+async function getTableColumns(tableName) {
+  if (!tableColumnsCache.has(tableName)) {
+    const columnsPromise = getPool()
+      .query(
+        `
+          SELECT column_name
+          FROM information_schema.columns
+          WHERE table_schema = 'public'
+            AND table_name = $1
+        `,
+        [tableName]
+      )
+      .then((result) => new Set(result.rows.map((row) => row.column_name)))
+      .catch((error) => {
+        tableColumnsCache.delete(tableName);
+        throw error;
+      });
+    tableColumnsCache.set(tableName, columnsPromise);
+  }
+
+  return tableColumnsCache.get(tableName);
+}
+
+async function resolveDefaultSiteId() {
+  const slugResult = await getPool().query("SELECT id FROM sites WHERE slug = $1 LIMIT 1", ["default"]);
+  if (slugResult.rows[0]?.id) {
+    return slugResult.rows[0].id;
+  }
+
+  const anySiteResult = await getPool().query("SELECT id FROM sites ORDER BY created_at ASC LIMIT 1");
+  if (anySiteResult.rows[0]?.id) {
+    return anySiteResult.rows[0].id;
+  }
+
+  throw new Error("No site found for conversation creation. Create a site record first.");
 }
